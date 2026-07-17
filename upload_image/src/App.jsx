@@ -16,8 +16,10 @@ function App() {
   //   return import.meta.env.VITE_SITE_NAME;
   // };
 
-  const frappeUrl = "https://yash.tranqwality.com/";
-  // const frappeUrl = "https://erp.solarblocks.us/";
+  // Must stay same-origin: this SPA shares the site's sid cookie with the desk
+  // that linked here. A hardcoded host sends the login to a different server
+  // than the one holding the user's session.
+  const frappeUrl = window.location.origin + "/";
 
   const siteurl = frappeUrl;
   const frappe = new FrappeApp(siteurl);
@@ -37,6 +39,8 @@ function App() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [currentUser, setCurrentUser] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [userManuallyChanged, setUserManuallyChanged] = useState(false);
   const [foldertype, setfoldertype] = useState([
     "Post Install Folder",
@@ -56,30 +60,64 @@ function App() {
   const [foldername, setfoldername] = useState("");
   const [usercountry, setusercountry] = useState("");
   const [userstreet, setuserstreet] = useState("");
+  const showApp = () => {
+    document.querySelector("#login").style.display = "none";
+    document.querySelector("#allfeild").style.display = "block";
+  };
+
+  const showLogin = () => {
+    document.querySelector("#login").style.display = "block";
+    document.querySelector("#allfeild").style.display = "none";
+  };
+
+  // Identity comes from the server, never from localStorage: the sid cookie
+  // decides which user the API calls actually run as, so asking the server is
+  // the only way to know. A stale "isLoggedIn" flag would otherwise hide the
+  // login form and let the app run as whoever the leftover cookie belongs to.
   useEffect(() => {
-    const storedIsLoggedIn = localStorage.getItem("isLoggedIn");
-    if (storedIsLoggedIn === "true") {
-      setIsLoggedIn(true);
-      checkLogoutTimer();
-      document.querySelector("#login").style.display = "none";
-      document.querySelector("#allfeild").style.display = "block";
-    }
+    const restoreSession = async () => {
+      try {
+        const user = await auth.getLoggedInUser();
+        if (user && user !== "Guest") {
+          setCurrentUser(user);
+          setIsLoggedIn(true);
+          checkLogoutTimer();
+          showApp();
+          return;
+        }
+      } catch (error) {
+        // No usable session; fall through and ask for credentials.
+      }
+      localStorage.removeItem("isLoggedIn");
+      localStorage.removeItem("loginTime");
+      setCurrentUser("");
+      setIsLoggedIn(false);
+      showLogin();
+    };
+    restoreSession();
   }, []);
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setLoginError("");
     try {
-      const auth = frappe.auth();
       await auth.loginWithUsernamePassword({ username, password });
 
+      const user = await auth.getLoggedInUser();
+      if (!user || user === "Guest") {
+        setLoginError("Login failed. Please try again.");
+        return;
+      }
+
+      setCurrentUser(user);
       localStorage.setItem("isLoggedIn", "true");
       localStorage.setItem("loginTime", new Date().getTime());
       setIsLoggedIn(true);
       startLogoutTimer();
-      document.querySelector("#login").style.display = "none";
-      document.querySelector("#allfeild").style.display = "block";
+      showApp();
     } catch (error) {
       console.error("Login failed:", error);
+      setLoginError(error?.message || "Login failed. Check your credentials.");
     }
   };
 
@@ -105,10 +143,17 @@ function App() {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await auth.logout();
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
     localStorage.removeItem("isLoggedIn");
     localStorage.removeItem("loginTime");
+    setCurrentUser("");
     setIsLoggedIn(false);
+    showLogin();
   };
 
   function getUrlParameter(name) {
@@ -831,7 +876,7 @@ function App() {
         flag: true,
         folder: `${folders.id}`,
         doctype: "User",
-        docname: "Administrator",
+        docname: currentUser,
         fieldname: "image",
       };
 
@@ -963,6 +1008,14 @@ function App() {
                   />
                   <label htmlFor="floatingPassword">Password</label>
                 </div>
+                {loginError && (
+                  <div
+                    className="text-danger text-center mb-2"
+                    style={{ fontSize: "14px" }}
+                  >
+                    {loginError}
+                  </div>
+                )}
                 <button
                   className="btn btn-primary w-100 py-2"
                   type="button"
@@ -1036,6 +1089,20 @@ function App() {
               }}
             >
               Create PDF
+            </button>
+            <button
+              onClick={logout}
+              style={{
+                marginLeft: "25px",
+                borderRadius: "10px",
+                padding: "10px",
+                backgroundColor: "rgb(249 166 166)",
+                height: "fit-Content",
+                width: "160px",
+                marginTop: "10px",
+              }}
+            >
+              Sign out
             </button>
           </ul>
         </div>
@@ -1135,6 +1202,20 @@ function App() {
               }}
             >
               Create PDF
+            </button>
+            <button
+              onClick={logout}
+              style={{
+                marginLeft: "25px",
+                borderRadius: "10px",
+                padding: "10px",
+                backgroundColor: "rgb(249 166 166)",
+                height: "fit-Content",
+                width: "160px",
+                marginTop: "10px",
+              }}
+            >
+              Sign out
             </button>
           </ul>
         </div>
