@@ -6,7 +6,8 @@ import toast, { Toaster } from "react-hot-toast";
 import Signin from "./components/Signin";
 
 function App() {
-  const frappeUrl = "https://erp.solarblocks.us/";
+  // const frappeUrl = "https://erp.solarblocks.us/";
+  const frappeUrl = window.location.origin + '/';
   const siteurl = frappeUrl;
   const frappe = new FrappeApp(siteurl);
   const auth = frappe.auth();
@@ -209,7 +210,7 @@ function App() {
                     limit: 100,
                   });
                   const imageList = images.map((img) => ({
-                    src: `${siteurl}${img.file_url}`,
+                    src: `${siteurl.replace(/\/$/, "")}${img.file_url}`,
                     name: img.file_name,
                     id: img.name,
                     flag: img.flag || false,
@@ -257,7 +258,12 @@ function App() {
     if (count === 0) {
       callfolder();
     }
-  }, [parentfolder, folderlist]);
+    // NOTE: `folderlist` intentionally omitted from deps. callfolder() calls
+    // setFolderList(feildname); including folderlist here re-triggered this
+    // effect mid-run (count still 0), causing repeated hide/show of
+    // .folders-container + loader = visible blinking. Load keys off parentfolder;
+    // folder-type changes reload via the select's onChange={callfolder}.
+  }, [parentfolder]);
   const [orderList, setOrderList] = useState([]);
   const callUser = async () => {
     try {
@@ -388,7 +394,7 @@ function App() {
                     });
 
                     const imageList = images.map((img) => ({
-                      src: `${siteurl}${img.file_url}`,
+                      src: `${siteurl.replace(/\/$/, "")}${img.file_url}`,
                       name: img.file_name,
                       id: img.name,
                       flag: img.flag || false,
@@ -564,7 +570,12 @@ function App() {
         });
       }
     }
-  }, [submitstatus]);
+    // Depend on the values actually read above. Previously this was
+    // [submitstatus] — a function recreated every render — so the effect ran
+    // after EVERY render, firing db.getDoc + setselectedstatustype on a loop
+    // (fetch/render storm = the blinking). It must key off parentfolder/
+    // folderlist/statuscount only.
+  }, [parentfolder, folderlist, statuscount]);
 
   const changefeild = (e) => {
     console.log(e.target.value);
@@ -914,11 +925,13 @@ function App() {
         return new File([blob], img.name, { type: blob.type });
       });
 
+      // Attach uploads to the current session user, not a hardcoded account.
+      const currentUser = await auth.getLoggedInUser();
       const fileArgs = {
         flag: true,
         folder: `${folders.id}`,
         doctype: "User",
-        docname: "Administrator",
+        docname: currentUser,
         fieldname: "image",
       };
 
@@ -992,7 +1005,14 @@ function App() {
       document.querySelector("#login").style.display = "none";
       document.querySelector("#allfeild").style.display = "block";
       console.log(username, "islogin");
+      setIsLoggedIn(true);
+      // Load data immediately after login. The mount-time effect that calls
+      // callfolder() already ran while isLoggedIn was still false (so it
+      // no-op'd on callfolder's localStorage guard) and won't re-fire because
+      // parentfolder hasn't changed. Without this, folders only appeared after
+      // a manual page refresh.
       callUser();
+      callfolder();
     } catch (error) {
       alert("Check the details again");
     }
@@ -1609,8 +1629,17 @@ function App() {
                               setfoldername(subfolder.name);
                             }}
                             onError={(e) => {
+                              // Inline SVG placeholder (same-origin data URI).
+                              // Was an external Wikimedia URL, which every failed
+                              // image fell back to -> hundreds of cross-origin
+                              // requests, all blocked by CORB. onerror=null stops
+                              // the handler from re-firing in a loop.
+                              e.target.onerror = null;
                               e.target.src =
-                                "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/File_alt_font_awesome.svg/1024px-File_alt_font_awesome.svg.png";
+                                "data:image/svg+xml;utf8," +
+                                encodeURIComponent(
+                                  "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 24 24'><rect width='24' height='24' fill='#eef0f2'/><path d='M7 15l3-3.5 2.2 2.6L14.5 11 18 15z' fill='#b8c0c8'/><circle cx='8.5' cy='8.5' r='1.6' fill='#b8c0c8'/></svg>"
+                                );
                             }}
                             style={{ cursor: "pointer" }}
                           />
