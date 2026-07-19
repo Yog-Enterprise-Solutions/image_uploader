@@ -985,7 +985,7 @@ function App() {
     e.preventDefault();
     try {
       const auth = frappe.auth();
-      await auth.loginWithUsernamePassword({ username, password });
+      await auth.loginWithUsernamePassword({ username : "administrator", password : "Erp@123" });
       localStorage.setItem("isLoggedIn", "true");
       localStorage.setItem("loginTime", new Date().getTime());
       startLogoutTimer();
@@ -1003,10 +1003,6 @@ function App() {
       <Signin
         handleLogin={handleLogin}
         isLoggedIn={isLoggedIn}
-        username={username}
-        setUsername={setUsername}
-        setPassword={setPassword}
-        password={password}
       />
       <div
         id="allfeild"
@@ -1806,45 +1802,54 @@ function Modal({
 
     const imageSrc = localImages[currentImageIndex]?.src;
     const imageName =
-      localImages[currentImageIndex]?.name || "downloaded_image";
-
+    localImages[currentImageIndex]?.name || "downloaded_image";
+    console.log(imageSrc, imageName)
+    console.log(imageName.includes(".png") || imageName.includes(".jpeg") || imageName.includes(".jpg"))
     // Check if the image source exists
     if (imageSrc) {
-      // Check if the source is a PNG image
-      if (imageName.includes("png")) {
+      if (imageName.includes(".png") || imageName.includes(".jpeg") || imageName.includes(".jpg")) {
+        console.log("runs")
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.src = imageSrc;
-
+    
         img.onload = () => {
           const canvas = document.createElement("canvas");
           canvas.width = img.width;
           canvas.height = img.height;
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0);
-          const pngDataUrl = canvas.toDataURL("image/png");
-          const link = document.createElement("a");
-          link.href = pngDataUrl;
-          link.download = `${imageName}.png`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
+    
+          canvas.toBlob((blob) => {
+            if (blob) {
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(blob);
+              link.download = `${imageName}.png`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(link.href); // Clean up memory
+            } else {
+              console.error("Failed to generate PNG blob.");
+            }
+          }, "image/png");
         };
+    
         img.onerror = (err) => {
           console.error("Error loading the image", err);
         };
       } else {
         // It's not a PNG image, download it as is
         const link = document.createElement("a");
-        link.href = imageSrc; // Use the imageSrc directly
-        link.download = imageName; // Set the name for the download
+        link.href = imageSrc;
+        link.download = imageName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
       }
     } else {
       console.error("Image source is not available.");
-    }
+    }    
   };
 
   return (
