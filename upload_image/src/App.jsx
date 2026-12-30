@@ -706,10 +706,15 @@ function App() {
 
       let time = Date.now();
 
-      const imageObjects = compressedFiles.map((file) => ({
-        src: URL.createObjectURL(file),
-        name: `${file.name}-${time}`,
-      }));
+      const imageObjects = compressedFiles.map((file) => {
+        const dotIndex = file.name.lastIndexOf(".");
+        const base = dotIndex > 0 ? file.name.slice(0, dotIndex) : file.name;
+        const ext = dotIndex > 0 ? file.name.slice(dotIndex) : "";
+        return {
+          src: URL.createObjectURL(file),
+          name: `${base}-${time}${ext}`,
+        };
+      });
       console.log("image added", imageObjects);
       let updatedSubfolder;
       const updatedFolders = folders.map((folder, fIndex) => {
@@ -919,7 +924,6 @@ function App() {
         newImages.map((img) => fetchImageBlob(img.src))
       );
 
-      let time = Date.now();
       const images = blobs.map((blob, index) => {
         const img = newImages[index];
         return new File([blob], img.name, { type: blob.type });
